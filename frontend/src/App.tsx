@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
+import { AgentHistory } from './components/AgentHistory'
+import { EnergyModel } from './components/EnergyModel'
 import { FocusPlan } from './components/FocusPlan'
 import { EnergyMeter } from './components/EnergyMeter'
 import {
@@ -9,7 +11,8 @@ import {
   LayoutDashboard,
   History,
   LifeBuoy,
-  RefreshCw
+  RefreshCw,
+  Plus
 } from 'lucide-react'
 
 // Define Task locally for strict typing matching the backend mapping
@@ -21,13 +24,83 @@ interface Task {
   status: 'active' | 'deferred' | 'completed';
   autonomyDelta?: boolean;
   reason?: string;
+  scheduled_start?: string;
 }
 
 function App() {
+  const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'energy'>('overview')
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(false)
   const [reasoning, setReasoning] = useState<string>("")
   const [nudge, setNudge] = useState<string>("Initializing focus engine...")
+
+  // Add Task State
+  const [showAddTask, setShowAddTask] = useState(false)
+  const [newTaskTitle, setNewTaskTitle] = useState("")
+  const [newTaskMinutes, setNewTaskMinutes] = useState(30)
+  const [newTaskPriority, setNewTaskPriority] = useState(2)
+  const [newTaskTime, setNewTaskTime] = useState("") // Format: "HH:MM"
+
+  const addTask = async () => {
+    if (!newTaskTitle) {
+      setNudge("Please enter a task title.")
+      return;
+    }
+
+    // Combine today's date with the selected time
+    let scheduledStartIso = undefined;
+    if (newTaskTime) {
+      const now = new Date();
+      const [hours, minutes] = newTaskTime.split(':').map(Number);
+      const scheduledDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes);
+      scheduledStartIso = scheduledDate.toISOString();
+    }
+
+    try {
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+      const payload = {
+        task_id: crypto.randomUUID(),
+        title: newTaskTitle,
+        priority: newTaskPriority, // 1=High, 3=Low
+        estimated_minutes: newTaskMinutes,
+        scheduled_start: scheduledStartIso
+      }
+
+      setNudge("Adding task to system...")
+
+      const response = await fetch(`${apiUrl}/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+
+      if (response.ok) {
+        // Optimistic update
+        const newTask: Task = {
+          id: payload.task_id,
+          title: payload.title,
+          priority: payload.priority,
+          estimatedMinutes: payload.estimated_minutes,
+          status: 'active',
+          autonomyDelta: false,
+          scheduled_start: payload.scheduled_start
+        }
+        setTasks(prev => [...prev, newTask])
+
+        // Reset and Feedback
+        setShowAddTask(false)
+        setNewTaskTitle("")
+        setNewTaskTime("")
+        setNudge("Task added successfully.")
+        setTimeout(() => setNudge("Focus engine active."), 3000)
+      } else {
+        setNudge("Failed to add task. Check backend connection.")
+      }
+    } catch (error) {
+      console.error("Failed to add task", error)
+      setNudge("Network error. Is backend running?")
+    }
+  }
 
   const fetchPlan = async () => {
     setLoading(true)
@@ -86,9 +159,24 @@ function App() {
           </header>
 
           <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <NavItem icon={<LayoutDashboard size={20} />} label="Overview" active />
-            <NavItem icon={<History size={20} />} label="Agent History" />
-            <NavItem icon={<Zap size={20} />} label="Energy Model" />
+            <NavItem
+              icon={<LayoutDashboard size={20} />}
+              label="Overview"
+              active={activeTab === 'overview'}
+              onClick={() => setActiveTab('overview')}
+            />
+            <NavItem
+              icon={<History size={20} />}
+              label="Agent History"
+              active={activeTab === 'history'}
+              onClick={() => setActiveTab('history')}
+            />
+            <NavItem
+              icon={<Zap size={20} />}
+              label="Energy Model"
+              active={activeTab === 'energy'}
+              onClick={() => setActiveTab('energy')}
+            />
           </nav>
         </div>
 
@@ -133,7 +221,75 @@ function App() {
 
         <div className="grid-layout">
           <section style={{ gridColumn: 'span 7' }}>
-            <FocusPlan tasks={tasks} />
+            {activeTab === 'overview' && (
+              <>
+                <div style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    onClick={() => setShowAddTask(!showAddTask)}
+                    className="glass-surface"
+                    style={{ padding: '0.5rem 1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}
+                  >
+                    <Plus size={16} />
+                    <span className="text-sm">Add Task</span>
+                  </button>
+                </div>
+
+                {showAddTask && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="glass-surface"
+                    style={{ padding: '1.5rem', marginBottom: '1.5rem', border: '1px solid var(--accent-mint)' }}
+                  >
+                    <h3 style={{ marginBottom: '1rem' }}>New Task</h3>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                      <input
+                        type="text"
+                        placeholder="What needs focus?"
+                        value={newTaskTitle}
+                        onChange={(e) => setNewTaskTitle(e.target.value)}
+                        style={{ background: 'var(--bg-tertiary)', border: 'none', padding: '0.75rem', borderRadius: '8px', color: 'white' }}
+                      />
+                      <div style={{ display: 'flex', gap: '1rem' }}>
+                        <select
+                          value={newTaskPriority}
+                          onChange={(e) => setNewTaskPriority(Number(e.target.value))}
+                          style={{ background: 'var(--bg-tertiary)', border: 'none', padding: '0.75rem', borderRadius: '8px', color: 'white', flex: 1 }}
+                        >
+                          <option value={1}>High Priority</option>
+                          <option value={2}>Medium Priority</option>
+                          <option value={3}>Low Priority</option>
+                        </select>
+                        <input
+                          type="number"
+                          value={newTaskMinutes}
+                          onChange={(e) => setNewTaskMinutes(Number(e.target.value))}
+                          style={{ background: 'var(--bg-tertiary)', border: 'none', padding: '0.75rem', borderRadius: '8px', color: 'white', width: '100px' }}
+                        />
+                        <span style={{ alignSelf: 'center', fontSize: '0.8rem' }}>min</span>
+
+                        <input
+                          type="time"
+                          value={newTaskTime}
+                          onChange={(e) => setNewTaskTime(e.target.value)}
+                          style={{ background: 'var(--bg-tertiary)', border: 'none', padding: '0.75rem', borderRadius: '8px', color: 'white', fontFamily: 'inherit' }}
+                        />
+                      </div>
+                      <button
+                        onClick={addTask}
+                        style={{ background: 'var(--accent-mint)', color: 'black', padding: '0.75rem', borderRadius: '8px', fontWeight: 600, border: 'none', cursor: 'pointer' }}
+                      >
+                        Confirm Task
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+
+                <FocusPlan tasks={tasks} />
+              </>
+            )}
+            {activeTab === 'history' && <AgentHistory />}
+            {activeTab === 'energy' && <EnergyModel />}
           </section>
 
           <aside style={{ gridColumn: 'span 5', display: 'flex', flexDirection: 'column', gap: '2.5rem' }}>
@@ -167,9 +323,9 @@ function App() {
   )
 }
 
-function NavItem({ icon, label, active = false }: { icon: React.ReactNode, label: string, active?: boolean }) {
+function NavItem({ icon, label, active = false, onClick }: { icon: React.ReactNode, label: string, active?: boolean, onClick?: () => void }) {
   return (
-    <div className={`nav-item ${active ? 'active' : ''}`}>
+    <div className={`nav-item ${active ? 'active' : ''}`} onClick={onClick} style={{ cursor: 'pointer' }}>
       {icon}
       <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>{label}</span>
     </div>

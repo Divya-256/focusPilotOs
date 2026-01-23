@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from core.control_plane import FocusPilotControlPlane
-from models.schemas import AdaptivePlan
+from models.schemas import AdaptivePlan, Task
 import uvicorn
 import opik
 from dotenv import load_dotenv
@@ -26,6 +26,11 @@ app.add_middleware(
 )
 
 control_plane = FocusPilotControlPlane()
+
+@app.post("/tasks", response_model=Task)
+async def add_task(task: Task):
+    """Adds a new task to the system."""
+    return control_plane.add_task(task)
 
 @app.post("/cycle/{user_id}", response_model=AdaptivePlan)
 async def trigger_cycle(user_id: str):
