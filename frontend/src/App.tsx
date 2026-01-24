@@ -54,7 +54,7 @@ function App() {
 
   const fetchTasks = async () => {
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+      const apiUrl = import.meta.env.VITE_API_URL || 'https://focuspilotos.onrender.com';
       const res = await fetch(`${apiUrl}/tasks`, { headers: getHeaders() });
       if (res.ok) {
         const data = await res.json();
@@ -93,7 +93,7 @@ function App() {
     }
 
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+      const apiUrl = import.meta.env.VITE_API_URL || 'https://focuspilotos.onrender.com';
       const payload = {
         task_id: crypto.randomUUID(),
         title: newTaskTitle,
@@ -132,7 +132,7 @@ function App() {
   const fetchPlan = async () => {
     setLoading(true)
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+      const apiUrl = import.meta.env.VITE_API_URL || 'https://focuspilotos.onrender.com';
       const response = await fetch(`${apiUrl}/cycle`, {
         method: 'POST',
         headers: getHeaders()
@@ -320,7 +320,7 @@ function App() {
                 <FocusPlan
                   tasks={tasks}
                   onDelete={async (id) => {
-                    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+                    const apiUrl = import.meta.env.VITE_API_URL || 'https://focuspilotos.onrender.com';
                     try {
                       const res = await fetch(`${apiUrl}/tasks/${id}`, { method: 'DELETE', headers: getHeaders() });
                       if (res.ok) {
@@ -333,7 +333,7 @@ function App() {
                     }
                   }}
                   onUpdate={async (updatedTask) => {
-                    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+                    const apiUrl = import.meta.env.VITE_API_URL || 'https://focuspilotos.onrender.com';
                     try {
                       const payload = {
                         task_id: updatedTask.id,
