@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mail, Lock, User, ArrowRight, Shield } from 'lucide-react';
+import { Mail, Lock, ArrowRight, Shield } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 interface AuthProps {
@@ -18,7 +18,7 @@ export const Auth: React.FC<AuthProps> = ({ onLogin }) => {
         setError("");
         setLoading(true);
 
-        const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+        const apiUrl = import.meta.env.VITE_API_URL || 'https://focuspilotos.onrender.com';
 
         try {
             if (isLogin) {
