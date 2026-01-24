@@ -27,6 +27,12 @@ control_plane = FocusPilotControlPlane()
 # Default user ID for simplified auth-less mode
 DEFAULT_USER_ID = "default_user"
 
+# --- Root Endpoint ---
+
+@app.get("/")
+async def root():
+    return {"message": "FocusPilot OS API is running", "docs": "/docs", "health": "/health"}
+
 # --- Task Endpoints (No Auth Required) ---
 
 @app.post("/tasks", response_model=TaskSchema)
