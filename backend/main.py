@@ -6,7 +6,7 @@ import uvicorn
 import opik
 from dotenv import load_dotenv
 import os
-
+# focuspilot app
 load_dotenv()
 opik.configure()
 
