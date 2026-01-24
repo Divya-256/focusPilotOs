@@ -24,7 +24,7 @@ class Task(BaseModel):
     title: str
     priority: int  # 1 (high) to 3 (low)
     estimated_minutes: int
-    scheduled_start: Optional[datetime] = None
+    scheduled_start: Optional[str] = None # ISO 8601 string
 
 class AdaptivePlan(BaseModel):
     user_id: str

@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { AgentHistory } from './components/AgentHistory'
 import { EnergyModel } from './components/EnergyModel'
 import { FocusPlan } from './components/FocusPlan'
+import { PlanReview } from './components/PlanReview'
 import { EnergyMeter } from './components/EnergyMeter'
 import {
   Shield,
@@ -41,6 +42,41 @@ function App() {
   const [newTaskPriority, setNewTaskPriority] = useState(2)
   const [newTaskTime, setNewTaskTime] = useState("") // Format: "HH:MM"
 
+  // Review State
+  const [isReviewingPlan, setIsReviewingPlan] = useState(false)
+  const [proposedTasks, setProposedTasks] = useState<Task[]>([])
+
+  const getHeaders = () => {
+    return {
+      'Content-Type': 'application/json'
+    };
+  };
+
+  const fetchTasks = async () => {
+    try {
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+      const res = await fetch(`${apiUrl}/tasks`, { headers: getHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        const mapped: Task[] = data.map((t: any) => ({
+          id: t.task_id,
+          title: t.title,
+          priority: t.priority,
+          estimatedMinutes: t.estimated_minutes,
+          status: t.status,
+          scheduled_start: t.scheduled_start
+        }));
+        setTasks(mapped);
+      }
+    } catch (e) {
+      console.error("Fetch tasks failed", e);
+    }
+  };
+
+  useEffect(() => {
+    fetchTasks();
+  }, []);
+
   const addTask = async () => {
     if (!newTaskTitle) {
       setNudge("Please enter a task title.")
@@ -70,22 +106,13 @@ function App() {
 
       const response = await fetch(`${apiUrl}/tasks`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getHeaders(),
         body: JSON.stringify(payload)
       })
 
       if (response.ok) {
-        // Optimistic update
-        const newTask: Task = {
-          id: payload.task_id,
-          title: payload.title,
-          priority: payload.priority,
-          estimatedMinutes: payload.estimated_minutes,
-          status: 'active',
-          autonomyDelta: false,
-          scheduled_start: payload.scheduled_start
-        }
-        setTasks(prev => [...prev, newTask])
+        // Refresh list
+        await fetchTasks();
 
         // Reset and Feedback
         setShowAddTask(false)
@@ -106,8 +133,9 @@ function App() {
     setLoading(true)
     try {
       const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-      const response = await fetch(`${apiUrl}/cycle/user_001`, {
+      const response = await fetch(`${apiUrl}/cycle`, {
         method: 'POST',
+        headers: getHeaders()
       })
       const data = await response.json()
 
@@ -118,12 +146,16 @@ function App() {
         estimatedMinutes: t.estimated_minutes,
         status: t.title.includes('[DEFERRED]') ? 'deferred' : 'active',
         autonomyDelta: true,
-        reason: data.reasoning.split('.')[0]
+        reason: data.reasoning.split('.')[0],
+        scheduled_start: t.scheduled_start
       }))
 
-      setTasks(mappedTasks)
+      setProposedTasks(mappedTasks)
       setReasoning(data.reasoning)
-      setNudge(data.intervention_nudge)
+      // Open the review modal instead of applying immediately
+      setIsReviewingPlan(true)
+      setNudge("New focus plan generated. Please review.")
+
     } catch (error) {
       console.error("Failed to fetch plan:", error)
       setNudge("Error syncing with FocusPilot. Please check backend.")
@@ -131,10 +163,6 @@ function App() {
       setLoading(false)
     }
   }
-
-  useEffect(() => {
-    fetchPlan()
-  }, [])
 
   return (
     <div className="app-container">
@@ -195,7 +223,6 @@ function App() {
           </div>
           <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             <NavItem icon={<Settings size={20} />} label="Control Center" />
-            <NavItem icon={<LifeBuoy size={20} />} label="Docs" />
           </nav>
         </div>
       </aside>
@@ -285,12 +312,74 @@ function App() {
                   </motion.div>
                 )}
 
-                <FocusPlan tasks={tasks} />
+                <FocusPlan
+                  tasks={tasks}
+                  onDelete={async (id) => {
+                    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+                    try {
+                      const res = await fetch(`${apiUrl}/tasks/${id}`, { method: 'DELETE', headers: getHeaders() });
+                      if (res.ok) {
+                        setTasks(prev => prev.filter(t => t.id !== id));
+                        setNudge("Task deleted.");
+                      }
+                    } catch (e) {
+                      console.error("Delete failed", e);
+                      setNudge("Failed to delete task.");
+                    }
+                  }}
+                  onUpdate={async (updatedTask) => {
+                    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+                    try {
+                      const payload = {
+                        task_id: updatedTask.id,
+                        title: updatedTask.title,
+                        priority: updatedTask.priority,
+                        estimated_minutes: updatedTask.estimatedMinutes,
+                        scheduled_start: updatedTask.scheduled_start
+                      };
+                      const res = await fetch(`${apiUrl}/tasks/${updatedTask.id}`, {
+                        method: 'PUT',
+                        headers: getHeaders(),
+                        body: JSON.stringify(payload)
+                      });
+                      if (res.ok) {
+                        setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+                        setNudge("Task updated.");
+                      }
+                    } catch (e) {
+                      console.error("Update failed", e);
+                      setNudge("Failed to update task.");
+                    }
+                  }}
+                />
               </>
             )}
             {activeTab === 'history' && <AgentHistory />}
             {activeTab === 'energy' && <EnergyModel />}
           </section>
+
+          {/* Plan Review Modal */}
+          {isReviewingPlan && (
+            <>
+              <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', zIndex: 90 }} />
+              <PlanReview
+                currentTasks={tasks}
+                proposedTasks={proposedTasks}
+                reasoning={reasoning}
+                onCancel={() => setIsReviewingPlan(false)}
+                onApply={async (finalTasks) => {
+                  // Here we should probably sync these changes back to the server
+                  // For now, let's update local state and conceptually "accept" them.
+                  // Real implementation would batch update tasks.
+
+                  // Simulating applying changes:
+                  setTasks(finalTasks);
+                  setIsReviewingPlan(false);
+                  setNudge("Focus plan applied successfully.");
+                }}
+              />
+            </>
+          )}
 
           <aside style={{ gridColumn: 'span 5', display: 'flex', flexDirection: 'column', gap: '2.5rem' }}>
             <EnergyMeter />
@@ -318,7 +407,8 @@ function App() {
         .animate-spin { animation: spin 1s linear infinite; }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-      `}</style>
+      `}
+      </style>
     </div>
   )
 }

@@ -8,3 +8,8 @@ langgraph
 opik
 pandas
 python-dotenv
+sqlalchemy
+passlib[bcrypt]
+python-jose[cryptography]
+bcrypt
+python-jose

@@ -1,53 +1,106 @@
 import opik
 from agents.risk_agent import RiskAgent
 from agents.planning_agent import PlanningAgent
-from simulation.generator import generate_chaotic_morning, get_mock_tasks
-from models.schemas import AdaptivePlan, Task
+from simulation.generator import generate_chaotic_morning
+from models.schemas import AdaptivePlan, Task as TaskSchema
+from models.db_models import TaskDB
 from dotenv import load_dotenv
 import os
+from datetime import datetime
 
 load_dotenv()
-# opik.configure() # Environment variables from .env will be picked up automatically
 
 class FocusPilotControlPlane:
     def __init__(self):
         self.risk_agent = RiskAgent()
         self.planning_agent = PlanningAgent()
-        # Initialize with some mock data so it's not empty
-        self.tasks = get_mock_tasks("user_001")
 
     @opik.track()
-    def run_cycle(self, user_id: str) -> AdaptivePlan:
+    async def run_cycle(self, user_id: str, db) -> AdaptivePlan:
         """Runs one full cycle of the FocusPilot Control Plane."""
         
         # 1. Observe (Simulated)
         log = generate_chaotic_morning(user_id)
-        # current_tasks = get_mock_tasks(user_id) # Old mock
-        current_tasks = self.tasks # Use stateful tasks
+        
+        # Fetch current tasks from DB
+        cursor = db.tasks.find({"user_id": user_id, "status": {"$ne": "completed"}})
+        db_tasks = await cursor.to_list(length=100)
+        
+        current_tasks = [
+            TaskSchema(
+                task_id=t["_id"],
+                title=t["title"],
+                priority=t["priority"],
+                estimated_minutes=t["estimated_minutes"],
+                scheduled_start=t.get("scheduled_start"),
+                status=t.get("status", "active")
+            ) for t in db_tasks
+        ]
         
         # 2. Analyze Risk
         risk_state = self.risk_agent.analyze_log(log)
+        risk_state.user_id = user_id
         
         # 3. Propose Adaptation
         plan = self.planning_agent.propose_adaptation(risk_state, current_tasks)
         
-        # Update internal state with modified tasks (simplified sync)
-        # In a real app, we'd merge changes carefully.
-        # self.tasks = plan.modified_tasks 
-        
         return plan
 
-    def add_task(self, task: Task):
-        self.tasks.append(task)
+    async def add_task(self, task: TaskSchema, db, user_id: str):
+        task_doc = task.dict()
+        task_doc["_id"] = task.task_id # Map to Mongo ID
+        task_doc["user_id"] = user_id
+        del task_doc["task_id"] # Remove duplicate
+        
+        await db.tasks.insert_one(task_doc)
         return task
 
+    async def delete_task(self, task_id: str, db, user_id: str):
+        result = await db.tasks.delete_one({"_id": task_id, "user_id": user_id})
+        if result.deleted_count == 1:
+            return {"status": "success", "task_id": task_id}
+        return {"status": "error", "message": "Not found"}
+
+    async def update_task(self, task_id: str, task_update: TaskSchema, db, user_id: str):
+        # We update specific fields
+        update_data = {
+            "title": task_update.title,
+            "priority": task_update.priority,
+            "estimated_minutes": task_update.estimated_minutes,
+            "scheduled_start": task_update.scheduled_start
+        }
+        
+        result = await db.tasks.update_one(
+            {"_id": task_id, "user_id": user_id},
+            {"$set": update_data}
+        )
+        
+        if result.matched_count == 1:
+            return task_update
+        return None
+
+    async def complete_task(self, task_id: str, db, user_id: str):
+        result = await db.tasks.update_one(
+            {"_id": task_id, "user_id": user_id},
+            {"$set": {"status": "completed", "actual_end": datetime.utcnow()}}
+        )
+        if result.matched_count == 1:
+            return {"status": "success", "task_id": task_id}
+        return {"status": "error", "message": "Not found"}
+
+    async def get_tasks(self, user_id: str, db):
+        cursor = db.tasks.find({"user_id": user_id, "status": {"$ne": "completed"}})
+        db_tasks = await cursor.to_list(length=100)
+        return [
+             TaskSchema(
+                task_id=t["_id"],
+                title=t["title"],
+                priority=t["priority"],
+                estimated_minutes=t["estimated_minutes"],
+                scheduled_start=t.get("scheduled_start"),
+                status=t.get("status", "active")
+            ) for t in db_tasks
+        ]
+
 if __name__ == "__main__":
-    # Test script
-    cp = FocusPilotControlPlane()
-    result = cp.run_cycle("test_user_001")
-    print("\n--- FocusPilot Plan Adaptation ---")
-    print(f"Reasoning: {result.reasoning}")
-    print(f"Nudge: {result.intervention_nudge}")
-    print("Modified Tasks:")
-    for t in result.modified_tasks:
-        print(f"  - {t.title} (Priority: {t.priority})")
+    pass
