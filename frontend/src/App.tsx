@@ -5,13 +5,13 @@ import { EnergyModel } from './components/EnergyModel'
 import { FocusPlan } from './components/FocusPlan'
 import { PlanReview } from './components/PlanReview'
 import { EnergyMeter } from './components/EnergyMeter'
+import { ControlCenter } from './components/ControlCenter'
 import {
   Shield,
   Settings,
   Zap,
   LayoutDashboard,
   History,
-  LifeBuoy,
   RefreshCw,
   Plus
 } from 'lucide-react'
@@ -29,7 +29,7 @@ interface Task {
 }
 
 function App() {
-  const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'energy'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'energy' | 'settings'>('overview')
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(false)
   const [reasoning, setReasoning] = useState<string>("")
@@ -222,7 +222,12 @@ function App() {
             <p className="text-xs" style={{ marginTop: '0.75rem' }}>92% Precision</p>
           </div>
           <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <NavItem icon={<Settings size={20} />} label="Control Center" />
+            <NavItem
+              icon={<Settings size={20} />}
+              label="Control Center"
+              active={activeTab === 'settings'}
+              onClick={() => setActiveTab('settings')}
+            />
           </nav>
         </div>
       </aside>
@@ -356,6 +361,7 @@ function App() {
             )}
             {activeTab === 'history' && <AgentHistory />}
             {activeTab === 'energy' && <EnergyModel />}
+            {activeTab === 'settings' && <ControlCenter />}
           </section>
 
           {/* Plan Review Modal */}

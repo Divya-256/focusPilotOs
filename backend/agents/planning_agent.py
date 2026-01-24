@@ -21,6 +21,8 @@ class PlanningAgent:
     def propose_adaptation(self, risk_state: RiskState, current_tasks: List[Task]) -> AdaptivePlan:
         """Use native Gemini client to reason about risk and adjust the task plan."""
         
+        opik.opik_context.update_current_span(tags=["planning-v1", self.model_name, "adaptive-cycle"])
+        
         risk_str = f"Overload: {risk_state.overload_score}, Fragmentation: {risk_state.fragmentation_score}, Anomalies: {risk_state.detected_anomalies}"
         tasks_str = json.dumps([t.dict() for t in current_tasks], indent=2, default=str)
         

@@ -13,3 +13,6 @@ passlib[bcrypt]
 python-jose[cryptography]
 bcrypt
 python-jose
+motor
+pymongo
+certifi

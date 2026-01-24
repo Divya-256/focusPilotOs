@@ -1,6 +1,7 @@
 import opik
 from agents.risk_agent import RiskAgent
 from agents.planning_agent import PlanningAgent
+from agents.evaluator_agent import CognitiveEvaluator
 from simulation.generator import generate_chaotic_morning
 from models.schemas import AdaptivePlan, Task as TaskSchema
 from models.db_models import TaskDB
@@ -14,6 +15,7 @@ class FocusPilotControlPlane:
     def __init__(self):
         self.risk_agent = RiskAgent()
         self.planning_agent = PlanningAgent()
+        self.evaluator = CognitiveEvaluator()
 
     @opik.track()
     async def run_cycle(self, user_id: str, db) -> AdaptivePlan:
@@ -43,6 +45,13 @@ class FocusPilotControlPlane:
         
         # 3. Propose Adaptation
         plan = self.planning_agent.propose_adaptation(risk_state, current_tasks)
+        
+        # 4. Observability: Evaluate the Quality of the Plan (Online Evaluation)
+        evaluation = self.evaluator.evaluate_plan(risk_state, plan)
+        
+        # We can attach the evaluation summary to the reasoning for UI visibility
+        if evaluation:
+            plan.reasoning += f"\n\n[System Guardrail Audit: Resilience {evaluation['resilience_score']*100:.0f}%, Alignment {evaluation['alignment_score']*100:.0f}%]"
         
         return plan
 

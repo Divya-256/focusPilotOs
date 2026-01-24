@@ -28,10 +28,18 @@ class RiskAgent:
         if overload_score > 0.8:
             detected_anomalies.append("Meeting density is unsustainably high.")
             
-        return RiskState(
+        state = RiskState(
             user_id=log.user_id,
             overload_score=overload_score,
             fragmentation_score=fragmentation_score,
             detected_anomalies=detected_anomalies,
             timestamp=datetime.now()
         )
+
+        # Log metrics directly to Opik trace for online monitoring
+        opik.opik_context.update_current_trace(feedback_scores=[
+            {"name": "input_overload", "value": overload_score},
+            {"name": "input_fragmentation", "value": fragmentation_score}
+        ])
+
+        return state
